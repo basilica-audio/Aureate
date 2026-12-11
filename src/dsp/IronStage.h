@@ -168,20 +168,22 @@ public:
     // in the units the next sample will be measured in, so `delta` is once
     // again the signal's own change and the inverse pair cancels exactly.
     //
-    // At previousDrive == 0 there is nothing to rescale (the stage was
-    // branch-skipped, so the history is zero) and nothing is scaled by zero.
+    // Both drives are clamped exactly as processCoreSample() clamps them: the
+    // history is in safeDrive's units, which differ from drive's below about
+    // 0.3 % Iron.
     void rescaleAdaaHistoryForDriveChange (float previousDrive) noexcept
     {
-        if (previousDrive <= 0.0f || drive <= 0.0f || drive == previousDrive)
-            return;
-
-        const auto ratio = static_cast<double> (drive) / static_cast<double> (previousDrive);
+        const auto ratio = static_cast<double> (clampedDrive (drive))
+                            / static_cast<double> (clampedDrive (previousDrive));
 
         for (auto& previous : adaaPreviousInput)
             previous *= ratio;
     }
 
     float getDrive() const noexcept { return drive; }
+
+    // Floor that keeps the reciprocal in processCoreSample() finite.
+    static float clampedDrive (float value) noexcept { return juce::jmax (1.0e-6f, value); }
 
     // Recomputes the two filters' coefficients from the current amount.
     // Writes into plain value types, so it is allocation-free and safe to
@@ -209,7 +211,7 @@ public:
         // Guard the reciprocal below: the engine branch-skips this stage at
         // iron == 0, so a zero drive only ever appears transiently, but a
         // division by it would poison the integrator state permanently.
-        const auto safeDrive = juce::jmax (1.0e-6f, drive);
+        const auto safeDrive = clampedDrive (drive);
 
         const auto v = u * fluxNormalisation * static_cast<double> (safeDrive);
 

@@ -433,3 +433,48 @@ TEST_CASE ("Iron: ramping the amount mid-signal stays inside the stage's own ste
           << maximumBumpDb << " dB");
     CHECK (excessDb <= maximumBumpDb);
 }
+
+TEST_CASE ("Iron: raising the amount from a tiny value does not click", "[dsp][iron][stability][headroom]")
+{
+    // Below about 0.3 % the core works with a floored drive, so the history
+    // rescale has to use the floored values too. Same bound as the ramp test
+    // above: the LF bump is all the stage may add.
+    constexpr float probeAmplitude = 0.5f;
+    constexpr int blockSize = 512;
+
+    for (const float tinyAmount : { 0.001f, 0.002f })
+    {
+        CAPTURE (tinyAmount);
+
+        IronStage stage;
+        stage.setAmount (tinyAmount);
+        stage.prepare (makeSpec (blockSize));
+
+        juce::AudioBuffer<float> buffer (1, blockSize);
+        auto worstSample = 0.0;
+
+        for (int block = 0; block < 64; ++block)
+        {
+            stage.setAmount (block < 32 ? tinyAmount : 0.65f);
+            stage.applyCoefficients();
+
+            TestHelpers::fillWithSine (buffer, oversampledRate, 110.0, probeAmplitude,
+                                       static_cast<juce::int64> (block) * blockSize);
+
+            auto* data = buffer.getWritePointer (0);
+
+            for (int sample = 0; sample < blockSize; ++sample)
+                data[sample] = stage.processCoreSample (data[sample], 0);
+
+            juce::dsp::AudioBlock<float> audioBlock (buffer);
+            stage.processFilters (audioBlock);
+
+            worstSample = juce::jmax (worstSample, static_cast<double> (buffer.getMagnitude (0, blockSize)));
+        }
+
+        const auto excessDb = juce::Decibels::gainToDecibels (worstSample / static_cast<double> (probeAmplitude));
+
+        CAPTURE (excessDb);
+        CHECK (excessDb <= static_cast<double> (IronStage::maximumBumpDb));
+    }
+}
