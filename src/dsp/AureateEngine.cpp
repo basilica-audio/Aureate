@@ -427,8 +427,8 @@ void AureateEngine::updateAutoGainTarget()
 {
     // g_c = 10^(-drive_dB * beta / 20): undo most, deliberately not all, of
     // the gain Drive adds, so an A/B of Drive is an A/B of *character* rather
-    // than of level. Off is exactly 1 (and is also branch-skipped in
-    // process(), so "off" costs nothing).
+    // than of level. Off is exactly 1, and process() skips the stage once the
+    // ramp has got there.
     const auto target = autoGainEnabled
                             ? juce::Decibels::decibelsToGain (-lastDriveDb * autoGainBeta (character))
                             : 1.0f;
@@ -491,13 +491,13 @@ void AureateEngine::process (juce::dsp::AudioBlock<float>& block)
     const auto ironAmount = newStagesBypassedForTesting
                                 ? 0.0f
                                 : ironAmountSmoothed.skip (static_cast<int> (numSamples));
-    const auto autoGainLinear = (newStagesBypassedForTesting || ! autoGainEnabled)
-                                    ? 1.0f
-                                    : autoGainSmoothed.skip (static_cast<int> (numSamples));
 
     const auto ironActive = ironAmount > 0.0f;
     const auto useAdaa = highQuality && ! newStagesBypassedForTesting;
-    const auto autoGainActive = autoGainEnabled && ! newStagesBypassedForTesting;
+    // Still active while ramping back to unity after being switched off.
+    const auto autoGainActive = ! newStagesBypassedForTesting
+                                    && (autoGainSmoothed.isSmoothing()
+                                        || ! juce::exactlyEqual (autoGainSmoothed.getTargetValue(), 1.0f));
 
     const auto combinedBias = juce::jlimit (-maxCombinedBias, maxCombinedBias, warmthBias + explicitBias);
     const auto hissGain = hissAmount * maxHissLinearGain;
@@ -703,7 +703,15 @@ void AureateEngine::process (juce::dsp::AudioBlock<float>& block)
     // the mixer's wet input, so the dry path (and therefore the Mix-at-0%
     // null) is untouched. Off is a skipped branch, not a multiply by 1.
     if (autoGainActive)
-        workingBlock.multiplyBy (autoGainLinear);
+    {
+        for (size_t sample = 0; sample < numSamples; ++sample)
+        {
+            const auto gain = autoGainSmoothed.getNextValue();
+
+            for (size_t channel = 0; channel < numChannels; ++channel)
+                workingBlock.getChannelPointer (channel)[sample] *= gain;
+        }
+    }
 
     dryWetMixer.mixWetSamples (workingBlock);
 
