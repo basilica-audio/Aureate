@@ -110,49 +110,40 @@ TEST_CASE ("Zero-sample buffer does not crash processBlock", "[robustness]")
     CHECK (buffer.getNumSamples() == 0);
 }
 
-TEST_CASE ("processBlock() with a block larger than samplesPerBlock does not process past the prepared capacity", "[robustness]")
+TEST_CASE ("A block larger than samplesPerBlock is processed completely, like prepared-size slices", "[robustness]")
 {
-    AureateAudioProcessor processor;
-
+    // The oversampler's buffers are sized from samplesPerBlock and do not grow
+    // (issue #13), so the engine has to slice an oversized block itself.
     constexpr int preparedBlockSize = 64;
-    processor.prepareToPlay (48000.0, preparedBlockSize);
+    constexpr int oversizedBlockSize = preparedBlockSize * 20 + 17;
 
-    setParam (processor, ParamIDs::drive, 12.0f);
-    setParam (processor, ParamIDs::mix, 100.0f);
+    AureateAudioProcessor whole, sliced;
 
-    // Deliberately larger than what prepareToPlay() declared - a host
-    // contract violation, but juce::dsp::Oversampling's internal per-stage
-    // buffers (sized from samplesPerBlock at prepareToPlay() time, see
-    // AureateEngine::prepare()) do NOT grow for a later, bigger block, so
-    // processing it without a guard is a real out-of-bounds heap write in a
-    // Release build (issue #13).
-    constexpr int oversizedBlockSize = preparedBlockSize * 4;
+    for (auto* processor : { &whole, &sliced })
+    {
+        setParam (*processor, ParamIDs::drive, 12.0f);
+        setParam (*processor, ParamIDs::mix, 100.0f);
+        processor->prepareToPlay (48000.0, preparedBlockSize);
+    }
 
-    juce::AudioBuffer<float> buffer (2, oversizedBlockSize);
-    TestHelpers::fillWithSine (buffer, 48000.0, 1000.0, 0.5f);
+    juce::AudioBuffer<float> wholeBuffer (2, oversizedBlockSize);
+    TestHelpers::fillWithSine (wholeBuffer, 48000.0, 1000.0, 0.5f);
 
-    juce::AudioBuffer<float> beforeProcessing;
-    beforeProcessing.makeCopyOf (buffer);
+    juce::AudioBuffer<float> slicedBuffer;
+    slicedBuffer.makeCopyOf (wholeBuffer);
 
     juce::MidiBuffer midi;
-    CHECK_NOTHROW (processor.processBlock (buffer, midi));
+    whole.processBlock (wholeBuffer, midi);
 
-    CHECK (TestHelpers::allSamplesFinite (buffer));
-
-    // Everything from preparedBlockSize onward must be left exactly as it
-    // was: the engine must only touch the sample range it was actually
-    // prepared for, not silently process (and potentially corrupt) the full
-    // oversized block. Before the fix, the whole (oversized) block flows
-    // through Drive/Wow-Flutter/the oversampler/Dry-Wet-Mix/Output, so this
-    // tail region gets overwritten too.
-    for (int channel = 0; channel < buffer.getNumChannels(); ++channel)
+    for (int start = 0; start < oversizedBlockSize; start += preparedBlockSize)
     {
-        const auto* before = beforeProcessing.getReadPointer (channel);
-        const auto* after = buffer.getReadPointer (channel);
-
-        for (int sample = preparedBlockSize; sample < oversizedBlockSize; ++sample)
-            CHECK (juce::exactlyEqual (after[sample], before[sample]));
+        juce::AudioBuffer<float> slice (slicedBuffer.getArrayOfWritePointers(), 2, start,
+                                        juce::jmin (preparedBlockSize, oversizedBlockSize - start));
+        sliced.processBlock (slice, midi);
     }
+
+    CHECK (TestHelpers::allSamplesFinite (wholeBuffer));
+    CHECK (juce::exactlyEqual (TestHelpers::maxAbsoluteDifference (wholeBuffer, slicedBuffer), 0.0f));
 }
 
 TEST_CASE ("Extreme parameter values at both range edges produce no NaN/Inf", "[robustness]")

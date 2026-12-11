@@ -439,26 +439,26 @@ void AureateEngine::updateAutoGainTarget()
 //==============================================================================
 void AureateEngine::process (juce::dsp::AudioBlock<float>& block)
 {
+    // A host may exceed the block size it declared. The oversampler's buffers
+    // do not grow (issue #13), so feed it slices of at most that size.
+    if (preparedMaximumBlockSize == 0)
+        return;
+
+    for (size_t offset = 0; offset < block.getNumSamples(); offset += preparedMaximumBlockSize)
+    {
+        auto chunk = block.getSubBlock (offset, juce::jmin (preparedMaximumBlockSize, block.getNumSamples() - offset));
+        processChunk (chunk);
+    }
+}
+
+void AureateEngine::processChunk (juce::dsp::AudioBlock<float>& block)
+{
     const auto requestedSamples = block.getNumSamples();
 
     if (requestedSamples == 0)
         return;
 
-    // Defensive: clamp to the sample/channel counts declared to prepare().
-    // juce::dsp::Oversampling::initProcessing() (called from prepare()
-    // above) sizes each internal stage's buffer to exactly
-    // spec.maximumBlockSize * factor and does NOT grow it for a later,
-    // bigger block (JUCE 8.0.14, juce_dsp/processors/juce_Oversampling.cpp)
-    // - each stage's own processSamplesUp()/processSamplesDown() guards
-    // that only with a jassert, which is compiled out entirely in Release
-    // and - even in this Debug build - is a silent no-op unless a debugger
-    // is actually attached (see JUCE_BREAK_IN_DEBUGGER in
-    // juce_PlatformDefs.h), so an oversized block falls straight through to
-    // a real out-of-bounds heap write either way. Trimming the working
-    // block to what prepare() actually sized things for - rather than
-    // processing (and writing) past that capacity - is the same defensive
-    // pattern as sibling plugin lancet's LancetEngine::process() (see
-    // issue #13).
+    // process() already limits the length; channels are clamped here.
     const auto numSamples = juce::jmin (requestedSamples, preparedMaximumBlockSize);
     const auto numChannels = juce::jmin (block.getNumChannels(), preparedNumChannels);
 
