@@ -1,4 +1,5 @@
 #include "PluginProcessor.h"
+#include "dsp/NonFiniteGuard.h"
 #include "PluginEditor.h"
 #include "params/ParameterIds.h"
 #include "params/ParameterLayout.h"
@@ -306,10 +307,21 @@ void AureateAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
     for (auto channel = totalNumInputChannels; channel < totalNumOutputChannels; ++channel)
         buffer.clear (channel, 0, buffer.getNumSamples());
 
+    // Every engine stage is recursive: one NaN/Inf would stay in it until
+    // reset() (issue #52).
+    basilica::scrubNonFinite (buffer);
     pushParametersToEngine();
 
     juce::dsp::AudioBlock<float> block (buffer);
     engine.process (block);
+
+    // Finite but absurdly large input can still overflow inside the chain.
+    // reset() is allocation-free (see tests/NonFiniteTests.cpp).
+    if (! basilica::allSamplesFinite (buffer))
+    {
+        engine.reset();
+        buffer.clear();
+    }
 
     // Publish the meter readings once per block. Relaxed ordering: the
     // editor reads them from a timer callback and a stale-by-one-block value
