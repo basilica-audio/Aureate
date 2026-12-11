@@ -257,6 +257,13 @@ void AureateAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBloc
     // compensated against it internally by AureateEngine's DryWetMixer (see
     // docs/architecture.md).
     setLatencySamples (engine.getLatencySamples());
+
+    bypassDelay.prepare (spec);
+    bypassDelay.setMaximumDelayInSamples (engine.getLatencySamples());
+    bypassDelay.setDelay (static_cast<float> (engine.getLatencySamples()));
+    bypassDelay.reset();
+    bypassDelayChannels = static_cast<int> (spec.numChannels);
+    wasBypassed = false;
 }
 
 void AureateAudioProcessor::releaseResources()
@@ -266,6 +273,8 @@ void AureateAudioProcessor::releaseResources()
 void AureateAudioProcessor::reset()
 {
     engine.reset();
+    bypassDelay.reset();
+    wasBypassed = false;
 
     // Idle-rest fix (same rationale as basilica-audio/silentium's reset()):
     // many hosts call reset() on transport stop/suspend, after which
@@ -308,6 +317,15 @@ void AureateAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
 
     pushParametersToEngine();
 
+    // Coming out of bypass, the engine still holds audio from before it.
+    if (wasBypassed)
+    {
+        engine.reset();
+        wasBypassed = false;
+    }
+
+    runBypassDelay (buffer, false);
+
     juce::dsp::AudioBlock<float> block (buffer);
     engine.process (block);
 
@@ -328,6 +346,43 @@ void AureateAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce
                                      std::memory_order_relaxed);
 }
 
+void AureateAudioProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+{
+    juce::ScopedNoDenormals noDenormals;
+
+    for (auto channel = getTotalNumInputChannels(); channel < getTotalNumOutputChannels(); ++channel)
+        buffer.clear (channel, 0, buffer.getNumSamples());
+
+    runBypassDelay (buffer, true);
+    wasBypassed = true;
+
+    currentGrDb.store (0.0f, std::memory_order_relaxed);
+
+    if (buffer.getNumSamples() > 0 && buffer.getNumChannels() > 0)
+        currentOutputLevelDb.store (juce::Decibels::gainToDecibels (buffer.getMagnitude (0, buffer.getNumSamples()), -100.0f),
+                                     std::memory_order_relaxed);
+}
+
+void AureateAudioProcessor::runBypassDelay (juce::AudioBuffer<float>& buffer, bool replaceWithDelayed) noexcept
+{
+    const auto numChannels = juce::jmin (buffer.getNumChannels(), bypassDelayChannels);
+
+    for (int channel = 0; channel < numChannels; ++channel)
+    {
+        auto* data = buffer.getWritePointer (channel);
+
+        for (int sample = 0; sample < buffer.getNumSamples(); ++sample)
+        {
+            bypassDelay.pushSample (channel, data[sample]);
+            const auto delayed = bypassDelay.popSample (channel);
+
+            if (replaceWithDelayed)
+                data[sample] = delayed;
+        }
+    }
+}
+
+//==============================================================================
 void AureateAudioProcessor::pushParametersToEngine()
 {
     engine.setDriveDb (driveDb->load (std::memory_order_relaxed));

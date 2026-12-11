@@ -24,6 +24,9 @@ public:
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
 
     void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    // Passes the input delayed by the reported latency, so bypassing does not
+    // shift the signal against the host's delay compensation.
+    void processBlockBypassed (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
 
     //==============================================================================
     juce::AudioProcessorEditor* createEditor() override;
@@ -61,7 +64,17 @@ public:
     basilica::presets::PresetManager presetManager;
 
 private:
+    // Feeds the bypass delay line; with replaceWithDelayed it also writes the
+    // delayed signal back into the buffer.
+    void runBypassDelay (juce::AudioBuffer<float>& buffer, bool replaceWithDelayed) noexcept;
+
     AureateEngine engine;
+
+    // Fed on every block, bypassed or not, so switching to bypass continues
+    // from real history.
+    juce::dsp::DelayLine<float, juce::dsp::DelayLineInterpolationTypes::None> bypassDelay;
+    int bypassDelayChannels = 0;
+    bool wasBypassed = false;
 
     // Raw atomic pointers into the APVTS-managed parameter values, resolved
     // once at construction time so processBlock() never has to search for
