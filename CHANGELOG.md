@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A single NaN or Inf input sample no longer breaks the plugin until it is reset** (#52).
+  Non-finite input samples are replaced with silence; if the output still becomes non-finite, the
+  DSP state is reset and that block is cleared. Not sound-changing: finite input is processed as
+  before.
+- **A NaN in the Vari-Mu detector can no longer read outside the gain-cell table** (#53). Not
+  sound-changing.
+
 ### Security
 
 - **JUCE bumped from 8.0.14 to 8.0.18-security.** The four upstream releases since 8.0.14 are

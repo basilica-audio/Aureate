@@ -1,5 +1,6 @@
 #include "AureateEngine.h"
 
+#include "NonFiniteGuard.h"
 #include "RealtimeCoefficients.h"
 
 namespace
@@ -467,6 +468,10 @@ void AureateEngine::process (juce::dsp::AudioBlock<float>& block)
 
     auto workingBlock = block.getSubBlock (0, numSamples).getSubsetChannelBlock (0, numChannels);
 
+    // Before anything stateful sees the input: every stage below is recursive,
+    // so a single NaN/Inf would otherwise stay in it until reset() (issue #52).
+    NonFiniteGuard::scrub (block);
+
     // Coefficient recomputation involves trig calls (tan/cos), so the
     // Warmth low-pass, Tone tilt shelves, and HF/LF Trim shelves are
     // smoothed and re-derived once per block rather than per sample - a
@@ -710,4 +715,12 @@ void AureateEngine::process (juce::dsp::AudioBlock<float>& block)
     // Output is a final master trim applied after the dry/wet mix, so it
     // scales the combined (not just wet) signal.
     outputGain.process (context);
+
+    // Finite but absurdly large input can still overflow inside the chain.
+    // reset() is allocation-free (see tests/AllocationTests.cpp).
+    if (! NonFiniteGuard::isFinite (workingBlock))
+    {
+        reset();
+        block.clear();
+    }
 }

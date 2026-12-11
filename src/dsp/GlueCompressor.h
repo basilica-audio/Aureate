@@ -171,7 +171,8 @@ public:
 
         static float exp2 (float x) noexcept
         {
-            x = juce::jlimit (-126.0f, 126.0f, x);
+            // Not jlimit: NaN must not reach the int conversion below.
+            x = x > -126.0f ? juce::jmin (x, 126.0f) : -126.0f;
 
             const auto whole = std::floor (x);
             const auto fraction = x - whole;
@@ -203,6 +204,10 @@ public:
             return exp2 (0.1660964047f * decibels);
         }
     };
+
+    // Gain of the Vari-Mu gain cell at control voltage vT. Public so the tests
+    // can feed it values the detector never should (issue #53).
+    float gainCellGain (double vT) const noexcept;
 
 private:
     //==========================================================================
@@ -247,7 +252,6 @@ private:
 
     float vcaStep (float rectified, float inverseThreshold) noexcept;
     float variMuStep (float rectified) noexcept;
-    float gainCellGain (double vT) const noexcept;
 
     //==========================================================================
     double sampleRate = 44100.0;

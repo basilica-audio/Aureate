@@ -374,7 +374,10 @@ void GlueCompressor::rebuildGainCellTable()
 
 float GlueCompressor::gainCellGain (double vT) const noexcept
 {
-    const auto clamped = juce::jlimit (0.0, gainCellMaxVolts, vT);
+    // Not juce::jlimit: it passes NaN through, and converting a NaN position
+    // to int below is undefined behaviour and an out-of-bounds table read
+    // (issue #53). NaN fails the comparison and reads as 0 V.
+    const auto clamped = vT > 0.0 ? juce::jmin (vT, gainCellMaxVolts) : 0.0;
     const auto position = clamped * static_cast<double> (gainCellTableSize - 1) / gainCellMaxVolts;
 
     const auto base = static_cast<int> (position);
@@ -591,6 +594,10 @@ float GlueCompressor::variMuStep (float rectified) noexcept
     variMu.vU = network.step[3] * vT + network.step[4] * vU + network.step[5] * vV + network.input[1] * drive;
     variMu.vV = network.step[6] * vT + network.step[7] * vU + network.step[8] * vV + network.input[2] * drive;
 
+    // jlimit below passes NaN through, which would latch it in the capacitors.
+    if (! std::isfinite (variMu.vT + variMu.vU + variMu.vV))
+        variMu = {};
+
     // Physical bound: the control voltage cannot go negative (the rectifier
     // only ever sources current) and cannot exceed the supply.
     variMu.vT = juce::jlimit (0.0, 120.0, variMu.vT);
@@ -663,12 +670,21 @@ void GlueCompressor::process (juce::dsp::AudioBlock<float>& block)
 
         sidechain *= monoScale;
 
+        if (! std::isfinite (sidechain))
+            sidechain = 0.0f;
+
         if (sidechainHpfActive)
         {
             const auto v = (sidechain - sidechainHpfState) * sidechainHpfG;
             const auto lowPass = v + sidechainHpfState;
             sidechainHpfState = lowPass + v;
             sidechain -= lowPass;
+
+            if (! std::isfinite (sidechainHpfState))
+            {
+                sidechainHpfState = 0.0f;
+                sidechain = 0.0f;
+            }
         }
 
         // THE feedback tap: the detector sees the signal after the gain cell,
