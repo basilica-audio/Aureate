@@ -2,49 +2,40 @@
 
 # Aureate
 
-*Gild the orchestra — tape and console saturation glue for strings, brass and layers.*
+A saturation and bus-compression plugin for strings, brass, choir and other layered or bussed material. AU, VST3 and Standalone.
 
 [![CI](https://github.com/basilica-audio/aureate/actions/workflows/ci.yml/badge.svg)](https://github.com/basilica-audio/aureate/actions/workflows/ci.yml)
 [![License: AGPL v3](https://img.shields.io/badge/License-AGPL%20v3-blue.svg)](https://www.gnu.org/licenses/agpl-3.0)
 
-> **Work in progress.** Aureate is pre-1.0 and under active development. Binaries for macOS and Windows are available from the [Releases](../../releases) page (macOS builds are signed with a Developer ID certificate, notarized and stapled); building from source works too. Expect breaking changes until v1.0.0 ships (see [Roadmap](#roadmap)).
+> **Pre-1.0.** Binaries for macOS and Windows are on the [Releases](../../releases) page. macOS builds are signed with a Developer ID certificate, notarized and stapled; Windows builds are not code-signed. Breaking changes are possible until v1.0.0.
 
-<!-- ==BEGIN BODY== (plugin engineer: replace this block with What it is / Features / Signal flow / Roadmap) -->
-## What it is
-
-Aureate is a tape/console saturation "glue" plugin for orchestral material - strings, brass, and layered/bussed tracks that need cohesion and a little analog warmth without sounding like a guitar pedal. It combines a 4x oversampled, character-selectable saturator (Tape/Console/Valve) with tape-transport artefacts (Wow/Flutter, Hiss) and a console-style tilt EQ plus independent HF/LF trim shelves, so a single Warmth knob adds harmonic richness and softens the top end the way tape does, while the rest of the controls let you dial in exactly which flavour of "glue" a section needs.
-
+<!-- ==BEGIN BODY== -->
 ## Features
 
-- **Wow/Flutter** (0-100%): tape-transport speed instability (slow "wow" + faster "flutter"), off by default.
-- **Drive** (0-24 dB): gain into the saturator. Kept modest by design - Aureate is a glue processor, not a distortion.
-- **Warmth** (0-100%): jointly controls the saturator's asymmetry (single-ended, tape-like character) and a gentle pre-clip high-frequency rolloff (tape bias/self-erasure character).
-- **Bias** (-100% to +100%): additional, independent saturator asymmetry trim on top of Warmth's own contribution.
-- **Character** (Tape / Console / Valve): selects the saturator's transfer-function family - smooth tanh, harder-edged cubic soft-clip, or exponential valve-style saturation.
-- **Tone** (-100% to +100%): a console-style tilt EQ - darker below 0%, brighter above, flat/unity at 0%.
-- **HF Trim** / **LF Trim** (-6 to +6 dB): independent fixed-frequency shelf trims, in addition to Tone's tilt.
-- **Hiss** (0-100%): shaped tape-hiss noise floor mixed into the wet path, off by default.
-- **Mix** (0-100%): dry/wet blend, delay-compensated so 0% is a sample-accurate passthrough of the input.
-- **Output** (-24 to +24 dB): final trim applied after the dry/wet mix.
-- Full latency reporting and host plugin-delay-compensation support (the 4x oversampler plus Wow/Flutter's fixed base delay are the plugin's only sources of latency, both accounted for in `getLatencySamples()`).
-- AU, VST3, and Standalone builds.
+- **Saturator**, 4x oversampled, with three characters (Tape: tanh; Console: soft knee; Valve: exponential).
+- **Drive** (0-24 dB), **Warmth** (asymmetry, high-frequency rolloff and an 80 Hz bump) and **Bias** (extra asymmetry).
+- **Glue compressor** ahead of Drive, with VCA and Vari-Mu laws, stepped ratio, attack and release, makeup and a sidechain high-pass. Off by default.
+- **Iron** transformer stage, off at 0%.
+- **Tone** (low/high shelf pair), **HF Trim** and **LF Trim**.
+- **Wow**, **Flutter** and **Hiss**, off by default.
+- **Quality** (Classic or HQ anti-aliasing), **Auto Gain**, latency-compensated **Mix** and **Output**.
+- 14 factory presets, user presets, and a preset bar localised in German.
+- Mono and stereo. Latency is reported to the host.
 
-See [`docs/manual.md`](docs/manual.md) for the full parameter reference and usage tips.
+Some parameters have no control on the plugin panel; see the [manual](docs/manual.md#the-editor).
 
 ## Signal flow
 
 ```
-input -> Wow/Flutter -> Drive
-      -> [4x oversampled: Warmth HF-rolloff -> saturator (Character, Warmth+Bias asymmetry)
-         -> Tone tilt -> HF/LF Trim -> Hiss]
-      -> downsample -> Dry/Wet Mix -> Output trim -> output
+input -> Wow/Flutter -> Glue compressor -> Drive
+      -> [4x oversampled: Warmth low-pass -> head bump -> saturator -> Iron
+         -> Tone -> HF/LF Trim -> Hiss]
+      -> downsample -> Auto Gain -> Dry/Wet Mix -> Output -> output
 ```
-
-See [`docs/architecture.md`](docs/architecture.md) for the full diagram, latency-compensation strategy, and real-time-safety notes.
 
 ## Roadmap
 
-Tracked as GitHub milestones and issues (M1 DSP & tests · M2 presets/state · M3 GUI & a11y · M4 release/signing/v1.0.0). Read them with `gh issue list` / `gh api repos/basilica-audio/aureate/milestones`. The current GUI is a functional v0.1 slider editor; a custom vector-drawn LookAndFeel is a later milestone.
+Tracked in GitHub [milestones](../../milestones) and [issues](../../issues).
 <!-- ==END BODY== -->
 
 ## Documentation
@@ -52,11 +43,12 @@ Tracked as GitHub milestones and issues (M1 DSP & tests · M2 presets/state · M
 - [`docs/manual.md`](docs/manual.md) — the user manual: what every control does, and how to use it
 - [`docs/presets.md`](docs/presets.md) — what each factory preset is for
 - [`CHANGELOG.md`](CHANGELOG.md) — what shipped in each release
+- [`docs/architecture.md`](docs/architecture.md) — DSP design, latency and real-time safety
 - [Aureate on basilica-audio.github.io](https://basilica-audio.github.io/website/aureate/) — the product page (English and German)
 
 ## Installation
 
-Download the archive for your platform from the [Releases](../../releases) page and copy the bundles into the standard plugin locations:
+Download the archive for your platform from the [Releases](../../releases) page and copy the plugin bundles into the standard locations. Each archive also contains the Standalone application. The macOS build is universal (arm64 and x86_64) and targets macOS 11 or later.
 
 **macOS**
 

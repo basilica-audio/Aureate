@@ -12,6 +12,8 @@ in `basilica-audio/.github`, answering
 
 ## What a user sees
 
+The v0.5.0 release and earlier still use `Yves Vogl` as vendor name and preset folder. The values below apply to builds from `main` and to later releases.
+
 | Surface | Value | Set in |
 | --- | --- | --- |
 | DAW vendor column / plugin-manager grouping | **Basilica Audio** | `COMPANY_NAME`, `CMakeLists.txt` |
@@ -30,7 +32,7 @@ in `basilica-audio/.github`, answering
 | `COMPANY_COPYRIGHT` | `Copyright (c) 2026 Yves Vogl` | A trading name is not a copyright holder. Aligning this to the brand would make the notice less accurate, not more consistent. |
 
 `PLUGIN_MANUFACTURER_CODE` stays `Yvsv` and `PLUGIN_CODE` is unchanged, which is what makes the
-`COMPANY_NAME` move safe: the VST3 class ID derives from those two alone (JUCE 8.0.14,
+`COMPANY_NAME` move safe: the VST3 class ID derives from those two alone (JUCE's
 `juce_VST3ModuleInfo.h`, `VST3Interface::jucePluginId`), and the Audio Unit identity triple is
 `(aufx, <PLUGIN_CODE>, Yvsv)`. Neither changed, so a session saved with an older build still
 resolves to this plugin.
@@ -43,18 +45,19 @@ resolves to this plugin.
 Presets used to live under `~/Library/Audio/Presets/Yves Vogl/Aureate/` (macOS) and
 `%APPDATA%\Yves Vogl\Aureate\Presets\` (Windows). Nothing there is lost:
 
-- On the first launch after updating, `PresetManager` **copies** every `.basilicapreset` file from
-  the old folder into the new one.
+- Each time the plugin is loaded, `PresetManager` **copies** any `.basilicapreset` file that is in
+  the old folder but not in the new one.
 - It **never moves or deletes** the originals, so an older build of Aureate - or a downgrade -
   still finds its presets exactly where it left them.
-- It **never overwrites** a file already present under the new name. A preset you saved after the
-  update always wins over an older file of the same name.
-- It is idempotent, and on a machine that never had the old folder it costs one filesystem check.
+- It **never overwrites** a file already present under the new name.
+- On a machine that never had the old folder it costs one filesystem check.
+
+Because of this, deleting a copied preset in Aureate is not permanent while the original is still in
+the old folder: it is copied again the next time the plugin loads.
 
 The old folder is never cleaned up automatically. Deleting a user's files to tidy up a folder name
 is not a trade this project makes; remove it by hand if you want it gone.
 
-`tests/PresetManagerTests.cpp` pins all of this: a preset written under the legacy layout still
-loads, the migration does not overwrite a newer file, an overridden test directory never reaches
-the real preset folder, and both folder shapes match the platform convention - the last of those
-asserted on macOS and Windows CI, not just on a developer's machine.
+`tests/PresetManagerTests.cpp` covers the legacy folder: a preset there still loads, the migration
+does not overwrite a newer file, a test directory override never reaches the real preset folder, and
+both folder paths match the platform convention.
