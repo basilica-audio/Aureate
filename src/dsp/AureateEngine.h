@@ -210,6 +210,9 @@ public:
     }
 
 private:
+    // One slice of at most preparedMaximumBlockSize samples.
+    void processChunk (juce::dsp::AudioBlock<float>& block);
+
     // Warmth's bias contribution depends on BOTH the live Warmth proportion
     // AND the current Character model (characterMaxWarmthBias() above) - two
     // independent setters (setWarmthProportion(), setCharacter()) can each
