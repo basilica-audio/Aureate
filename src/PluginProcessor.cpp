@@ -461,6 +461,19 @@ void AureateAudioProcessor::setStateInformation (const void* data, int sizeInByt
     if (xmlState == nullptr || ! xmlState->hasTagName (apvts.state.getType()))
         return;
 
+    // A "nan", "inf" or overflowing value parses as a non-finite number, which
+    // the parameter range clamp does not stop. Drop such entries before
+    // anything reads them; replaceState() then applies the default.
+    for (auto* child = xmlState->getFirstChildElement(); child != nullptr;)
+    {
+        auto* next = child->getNextElement();
+
+        if (child->hasTagName ("PARAM") && ! std::isfinite (child->getDoubleAttribute ("value")))
+            xmlState->removeChildElement (child, true);
+
+        child = next;
+    }
+
     // v0.1.0 -> v0.2.0 state migration (docs/design-brief.md §7, binding
     // "tolerant import" policy): v0.1.0 saved a single "wow_flutter"
     // parameter, which v0.2.0 splits into independent "wow"/"flutter"
