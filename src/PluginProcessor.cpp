@@ -253,10 +253,9 @@ void AureateAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBloc
 
     engine.prepare (spec);
 
-    // Oversampling (4x, applied around the tape saturator and tilt Tone
-    // stage) is the only source of reported latency; the dry path is
-    // compensated against it internally by AureateEngine's DryWetMixer (see
-    // docs/architecture.md).
+    // Reported latency is the 4x oversampler's plus Wow/Flutter's fixed base
+    // delay; the dry path is compensated against it internally by
+    // AureateEngine's DryWetMixer (see docs/architecture.md).
     setLatencySamples (engine.getLatencySamples());
 
     bypassDelay.prepare (spec);

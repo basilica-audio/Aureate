@@ -15,6 +15,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   before.
 - **A NaN in the Vari-Mu detector can no longer read outside the gain-cell table** (#53). Not
   sound-changing.
+- **Switching Auto Gain no longer jumps in level** (#60). It now ramps per sample both ways;
+  before, switching it off stepped the wet signal at once. Sound-changing at non-neutral settings,
+  needs a listening check before release: only during the 50 ms after Auto Gain or Drive changes
+  while Auto Gain is on.
+- **No click when Iron moves up from a very small amount** (#57). Raising Iron from 0.1 % or 0.2 %
+  (or right after it was ramped to 0) could produce a large impulse. Sound-changing at non-neutral
+  settings, needs a listening check before release.
+- **Host bypass keeps the reported latency** (#56). Bypassed audio is delayed by the same number
+  of samples as processed audio, and leaving bypass no longer replays audio from before it. Not
+  sound-changing while the plugin is active.
+- **Blocks larger than the host declared are processed completely** (#59). Everything past the
+  declared size used to pass through dry and undelayed. Not sound-changing for hosts that keep to
+  their declared block size.
+- **A corrupt session with non-finite parameter values no longer reaches the DSP** (#58). Such
+  entries are ignored and the parameter takes its default. Not sound-changing for valid state.
 
 ### Security
 
