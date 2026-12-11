@@ -1,5 +1,7 @@
 # Building from source
 
+Supported platforms are macOS (11.0 deployment target) and Windows.
+
 ## Prerequisites
 
 **macOS**
@@ -16,7 +18,7 @@
 - Visual Studio 2022 (or the standalone [Build Tools for Visual Studio 2022](https://visualstudio.microsoft.com/downloads/#build-tools-for-visual-studio-2022)), with the "Desktop development with C++" workload
 - CMake ≥ 3.24 (bundled with recent Visual Studio installs, or install separately)
 
-JUCE 8.0.18-security and Catch2 v3 are fetched automatically via [CPM.cmake](https://github.com/cpm-cmake/CPM.cmake) — no manual JUCE checkout is required.
+JUCE 8.0.18-security and Catch2 v3.16.1 are fetched automatically via [CPM.cmake](https://github.com/cpm-cmake/CPM.cmake) — no manual JUCE checkout is required.
 
 ## Configure, build, test
 
@@ -56,4 +58,6 @@ Set this before running `cmake -B build ...`. This is also how CI caches depende
 
 ## Build artefacts
 
-Built plugin formats (AU, VST3, Standalone) land under `build/Aureate_artefacts/`, in a `Release/` subdirectory for multi-config generators (e.g. the Windows Visual Studio generator) or directly under `Aureate_artefacts/` for single-config generators (e.g. Ninja), depending on generator and configuration.
+Built formats (AU on macOS, VST3, Standalone) land under `build/Aureate_artefacts/<Config>/`, for example `build/Aureate_artefacts/Release/`.
+
+The plugin target sets `COPY_PLUGIN_AFTER_BUILD`, so a build also copies the plugin bundles into your system's plugin folders.

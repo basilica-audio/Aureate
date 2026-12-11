@@ -62,11 +62,12 @@ If a change touches `processBlock` or code reachable from it, call this out expl
 
 ## CI gates
 
-Pull requests must pass:
+Pull requests must pass, on macOS and Windows:
 
-- The **build matrix** (macOS + Windows, Release configuration).
-- **`ctest`** — the full DSP/unit test suite.
-- **`pluginval`** at **strictness level 10** against the built VST3.
+- A Release build (universal arm64 + x86_64 on macOS).
+- **`ctest`** — the full test suite.
+- **`pluginval`** at **strictness level 10**: the VST3 on both platforms, and the AU on macOS. macOS runs it for both architecture slices.
+- **`auval -strict`** on macOS, for both architecture slices.
 
 See [`.github/workflows/ci.yml`](.github/workflows/ci.yml) for the exact steps.
 
