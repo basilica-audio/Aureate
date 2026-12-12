@@ -525,6 +525,10 @@ TEST_CASE ("6.1 A default-state v0.3.0 render nulls against the checked-in v0.2.
    #if JUCE_MAC && JUCE_ARM
     CHECK (worst <= 1.0e-6f);
    #else
-    CHECK (worst <= 1.0e-2f);
+    // Measured 1.08e-3 (-59 dBFS) on macOS x86_64 and on MSVC; cause is FMA
+    // contraction in the recursive stages (arm64 contracts a*b+c, x86_64 does
+    // not). Still coarse enough for compiler noise, tight enough to catch a
+    // gross regression. Investigation: basilica-audio/Aureate#65.
+    CHECK (worst <= 2.0e-3f);
    #endif
 }
